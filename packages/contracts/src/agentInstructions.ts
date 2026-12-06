@@ -1,4 +1,4 @@
-export const AGENT_INSTRUCTION_KEYS = [
+const AGENT_INSTRUCTION_KEYS = [
   "orchestration",
   "pullRequestLinking",
   "issueLinking",
