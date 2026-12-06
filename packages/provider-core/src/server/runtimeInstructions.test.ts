@@ -1,17 +1,43 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  buildPullRequestLinkingInstructions,
   buildRuntimeInstructions,
+  ISSUE_LINKING_GUIDANCE,
+  PULL_REQUEST_LINKING_GUIDANCE,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
+  it("keeps PR and issue linking opt-in by default and composes enabled lines", () => {
+    const base = buildRuntimeInstructions({ harness: "Codex" });
+    assert.notInclude(base, "<pull_request_linking>");
+    assert.notInclude(base, "link_pull_request");
+    assert.notInclude(base, "link_issue");
+    assert.equal(buildPullRequestLinkingInstructions(), "");
+
+    const prOnly = buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: true });
+    assert.include(prOnly, PULL_REQUEST_LINKING_GUIDANCE);
+    assert.notInclude(prOnly, ISSUE_LINKING_GUIDANCE);
+
+    const issueOnly = buildRuntimeInstructions({ harness: "Codex", issueLinking: true });
+    assert.notInclude(issueOnly, PULL_REQUEST_LINKING_GUIDANCE);
+    assert.include(issueOnly, ISSUE_LINKING_GUIDANCE);
+
+    const both = buildRuntimeInstructions({
+      harness: "Codex",
+      pullRequestLinking: true,
+      issueLinking: true,
+    });
+    assert.equal(both, `${base}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`);
+  });
+
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
     const base = { runtimeMode: "full-access", interactionMode: "default" } as const;
     const single = buildRuntimeInstructions({ harness: "Codex" });
     assert.equal(
-      single,
-      `${buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: false })}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`,
+      buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: true, issueLinking: true }),
+      `${single}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`,
     );
     assert.equal(
       buildRuntimeInstructions({ harness: "Codex", runtimePolicy: { ...base, cwd: "/work/app" } }),

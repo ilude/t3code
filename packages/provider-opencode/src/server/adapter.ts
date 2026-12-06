@@ -14,6 +14,7 @@ import { getModelSelectionStringOptionValue, trimMessageText } from "@t3tools/sh
 import { causeErrorTag } from "@t3tools/shared/observability";
 import {
   type AgentFeedbackMode,
+  type ResolvedAgentInstructions,
   defaultInstanceIdForDriver,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -300,6 +301,7 @@ interface ActiveOpenCodeTurn {
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly agentFeedback: AgentFeedbackMode;
+  readonly agentInstructions?: ResolvedAgentInstructions | undefined;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly providerThreadId: OrchestrationV2ProviderTurn["providerThreadId"];
   readonly runOrdinal: number;
@@ -1157,6 +1159,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
           hasT3Mcp,
           mcpSession?.capabilities?.has("device") === true,
+          mcpSession?.agentInstructions,
         );
         if (hasT3Mcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
@@ -2627,6 +2630,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             modelSelection: state.appThread.modelSelection,
             runtimePolicy: state.parentSubagent.parentTurn.runtimePolicy,
             agentFeedback: state.parentSubagent.parentTurn.agentFeedback,
+            agentInstructions: state.parentSubagent.parentTurn.agentInstructions,
             providerTurnId,
             providerThreadId: providerTurn.providerThreadId,
             runOrdinal: state.parentSubagent.parentTurn.runOrdinal,
@@ -3628,12 +3632,24 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             ...(agent === undefined ? {} : { agent }),
             ...(variant === undefined ? {} : { variant }),
             system: [
-              orchestrationSystemPrompt,
+              turn.agentInstructions === undefined
+                ? orchestrationSystemPrompt
+                : t3OrchestrationSystemPrompt(
+                    hasT3Mcp,
+                    mcpSession?.capabilities?.has("device") === true,
+                    turn.agentInstructions,
+                  ),
               buildRuntimeInstructions({
                 harness: "OpenCode",
                 model: turn.modelSelection.model,
                 agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
                 runtimePolicy: turn.runtimePolicy,
+                ...(turn.agentInstructions === undefined
+                  ? {}
+                  : {
+                      pullRequestLinking: turn.agentInstructions.pullRequestLinking,
+                      issueLinking: turn.agentInstructions.issueLinking,
+                    }),
               }),
             ]
               .filter(Boolean)
@@ -3935,6 +3951,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                 modelSelection: turnInput.modelSelection,
                 runtimePolicy: turnInput.runtimePolicy,
                 agentFeedback: turnInput.agentFeedback ?? "off",
+                agentInstructions: turnInput.agentInstructions,
                 providerTurnId,
                 providerThreadId: turnInput.providerThread.id,
                 runOrdinal: turnInput.runOrdinal,

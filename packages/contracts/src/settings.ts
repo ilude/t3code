@@ -1247,6 +1247,10 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "defaultProjectScripts",
   "enableAgentBrowserAccess",
   "enableAgentDeviceAccess",
+  "agentOrchestrationInstructions",
+  "agentPullRequestLinkingInstructions",
+  "agentIssueLinkingInstructions",
+  "agentVisualsInstructions",
   "textGenerationModelSelection",
   "threadTitleInstructions",
   "sourceControlWriterModelSelection",
@@ -1287,6 +1291,10 @@ export const ProjectSettingsOverrides = Schema.Struct({
   defaultProjectScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
   enableAgentDeviceAccess: Schema.optionalKey(Schema.Boolean),
+  agentOrchestrationInstructions: Schema.optionalKey(Schema.Boolean),
+  agentPullRequestLinkingInstructions: Schema.optionalKey(Schema.Boolean),
+  agentIssueLinkingInstructions: Schema.optionalKey(Schema.Boolean),
+  agentVisualsInstructions: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelection),
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
   sourceControlWriterModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
@@ -1621,6 +1629,22 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Null inherits t3.json, then recursive; unknown values decode to null for older clients. */
   worktreeSubmodules: ForwardCompatibleNullable(WorktreeSubmodules).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Null inherits t3.json, then built-in default (true). */
+  agentOrchestrationInstructions: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Null inherits t3.json, then built-in default (false, opt-in). */
+  agentPullRequestLinkingInstructions: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Null inherits t3.json, then built-in default (false, opt-in). */
+  agentIssueLinkingInstructions: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Null inherits t3.json, then built-in default (false, opt-in). */
+  agentVisualsInstructions: Schema.NullOr(Schema.Boolean).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   addProjectBaseDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
@@ -2285,6 +2309,10 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
   worktreeSubmodules: Schema.optionalKey(Schema.NullOr(WorktreeSubmodules)),
+  agentOrchestrationInstructions: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  agentPullRequestLinkingInstructions: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  agentIssueLinkingInstructions: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+  agentVisualsInstructions: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),

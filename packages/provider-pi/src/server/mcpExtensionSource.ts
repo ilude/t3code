@@ -1,6 +1,12 @@
 // No T3 imports inside the string; resolve Pi and typebox from the user's Pi install.
-import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  T3_CODE_ORCHESTRATION_CORE_INSTRUCTIONS,
+  T3_CODE_VISUALS_INSTRUCTIONS,
+} from "@t3tools/provider-core/server/orchestrationInstructions";
+import {
+  ISSUE_LINKING_GUIDANCE,
+  PULL_REQUEST_LINKING_GUIDANCE,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
@@ -8,6 +14,7 @@ export const T3_MCP_URL_ENV = "T3_MCP_URL";
 export const T3_MCP_BEARER_ENV = "T3_MCP_BEARER_TOKEN";
 export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+export const T3_PI_INSTRUCTIONS_ENV = "T3_PI_INSTRUCTIONS";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
@@ -26,8 +33,11 @@ const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
 const RUNTIME_MODE_ENV = ${JSON.stringify(T3_PI_RUNTIME_MODE_ENV)};
 const EXTENSION_PATH_ENV = ${JSON.stringify(T3_PI_MCP_EXTENSION_PATH_ENV)};
-const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim())};
-const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
+const INSTRUCTIONS_ENV = ${JSON.stringify(T3_PI_INSTRUCTIONS_ENV)};
+const ORCHESTRATION_CORE_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_CORE_INSTRUCTIONS.trim())};
+const VISUALS_INSTRUCTIONS = ${JSON.stringify(T3_CODE_VISUALS_INSTRUCTIONS.trim())};
+const PULL_REQUEST_LINKING_GUIDANCE = ${JSON.stringify(PULL_REQUEST_LINKING_GUIDANCE)};
+const ISSUE_LINKING_GUIDANCE = ${JSON.stringify(ISSUE_LINKING_GUIDANCE)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
@@ -656,10 +666,37 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     }
   });
 
+  function resolveInjectedInstructions(): string {
+    const raw = process.env[INSTRUCTIONS_ENV];
+    const enabled =
+      raw === undefined
+        ? new Set(["orchestration"])
+        : raw.trim() === "" || raw.trim() === "none"
+          ? new Set<string>()
+          : new Set(
+              raw
+                .split(",")
+                .map((entry) => entry.trim())
+                .filter(Boolean),
+            );
+    const parts: string[] = [];
+    if (enabled.has("orchestration")) parts.push(ORCHESTRATION_CORE_INSTRUCTIONS);
+    if (enabled.has("visuals")) parts.push(VISUALS_INSTRUCTIONS);
+    const linkingLines = [
+      enabled.has("pullRequestLinking") ? PULL_REQUEST_LINKING_GUIDANCE : "",
+      enabled.has("issueLinking") ? ISSUE_LINKING_GUIDANCE : "",
+    ].filter(Boolean);
+    if (linkingLines.length > 0) {
+      parts.push("<pull_request_linking>\\n" + linkingLines.join("\\n") + "\\n</pull_request_linking>");
+    }
+    return parts.join("\\n\\n");
+  }
+
   // Keep guidance in the system prompt so leading slash commands still expand.
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
-    const instructions = ORCHESTRATION_INSTRUCTIONS + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
+    const instructions = resolveInjectedInstructions();
+    if (instructions === "") return undefined;
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
       // A full prompt override bypasses Pi's later section rendering.

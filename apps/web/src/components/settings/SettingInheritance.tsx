@@ -72,7 +72,7 @@ function formatValue(
             ? resolve(msg("Text generation model"))
             : key === "reviewGuideModelSelection"
               ? resolve(msg("Source control writer model"))
-              : key === "defaultThreadEnvMode" || key === "worktreeSubmodules"
+              : isProjectFileBackedSettingKey(key)
                 ? resolve(msg("Inherit"))
                 : resolve(msg("Not set"));
   }

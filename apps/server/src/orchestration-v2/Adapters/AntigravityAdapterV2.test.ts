@@ -4431,6 +4431,12 @@ describe("AntigravityAdapterV2 session system prompt", () => {
             },
             modelSelection,
             runtimePolicy,
+            agentInstructions: {
+              orchestration: true,
+              pullRequestLinking: true,
+              issueLinking: true,
+              visuals: false,
+            },
           })
           .pipe(Effect.forkScoped);
         const sent = JSON.stringify((yield* Deferred.await(promptReceived)).prompt);

@@ -1,4 +1,7 @@
-import type { AgentFeedbackMode } from "@t3tools/contracts";
+import {
+  DEFAULT_AGENT_INSTRUCTIONS,
+  type AgentFeedbackMode,
+} from "@t3tools/contracts";
 
 import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 
@@ -9,11 +12,28 @@ const AGENT_FEEDBACK_INSTRUCTIONS = {
   auto: "`t3_feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `t3` command fails or gives a wrong result, the user corrects how you use T3 Code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about T3 Code, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
 
+export const PULL_REQUEST_LINKING_GUIDANCE =
+  "Link each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.";
+
+export const ISSUE_LINKING_GUIDANCE =
+  "If available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.";
+
+export function buildPullRequestLinkingInstructions(options?: {
+  readonly pullRequestLinking?: boolean;
+  readonly issueLinking?: boolean;
+}): string {
+  const lines = [
+    options?.pullRequestLinking === true ? PULL_REQUEST_LINKING_GUIDANCE : "",
+    options?.issueLinking === true ? ISSUE_LINKING_GUIDANCE : "",
+  ].filter(Boolean);
+  return lines.length === 0 ? "" : `<pull_request_linking>\n${lines.join("\n")}\n</pull_request_linking>`;
+}
+
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */
-export const PULL_REQUEST_LINKING_INSTRUCTIONS = `<pull_request_linking>
-Link each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. For PRs and their checks, prefer pull_request_* tools, ci_logs and ci_rerun over forge CLIs; if the user asks for a CLI, use it. pull_request_create links for you.
-If available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.
-</pull_request_linking>`;
+export const PULL_REQUEST_LINKING_INSTRUCTIONS = buildPullRequestLinkingInstructions({
+  pullRequestLinking: true,
+  issueLinking: true,
+});
 
 /** Omit model and effort when the harness manages them dynamically. */
 export function buildRuntimeInstructions(runtime: {
@@ -22,8 +42,10 @@ export function buildRuntimeInstructions(runtime: {
   readonly model?: string | undefined;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;
-  /** False when the session's system prompt already carries the linking instructions. */
+  /** Opt-in: true to include PR linking/watch guidance; false when disabled or already carried in system prompt. */
   readonly pullRequestLinking?: boolean;
+  /** Opt-in: true to include issue-linking guidance; false when disabled or already carried in system prompt. */
+  readonly issueLinking?: boolean;
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace"> | undefined;
 }): string {
@@ -40,10 +62,12 @@ export function buildRuntimeInstructions(runtime: {
   const feedback = feedbackLine ? `\n${feedbackLine}` : "";
   const workspace =
     runtime.runtimePolicy === undefined ? "" : buildWorkspaceInstructions(runtime.runtimePolicy);
-  const linked =
-    runtime.pullRequestLinking === false
-      ? runtimeInfo
-      : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
+  const linkingBlock = buildPullRequestLinkingInstructions({
+    pullRequestLinking:
+      runtime.pullRequestLinking ?? DEFAULT_AGENT_INSTRUCTIONS.pullRequestLinking,
+    issueLinking: runtime.issueLinking ?? DEFAULT_AGENT_INSTRUCTIONS.issueLinking,
+  });
+  const linked = linkingBlock === "" ? runtimeInfo : `${runtimeInfo}\n\n${linkingBlock}`;
   return [linked + feedback, ...(workspace === "" ? [] : [workspace])].join("\n\n");
 }
 

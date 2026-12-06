@@ -92,12 +92,15 @@ describe("Pi orchestration prompt section", () => {
       assert.isDefined(result);
       assert.isTrue(result!.systemPrompt.startsWith(`${event.systemPrompt}\n\n`));
       assert.include(result!.systemPrompt, "orchestrator_capabilities");
-      assert.include(result!.systemPrompt, PULL_REQUEST_LINKING_INSTRUCTIONS);
+      assert.notInclude(result!.systemPrompt, "<pull_request_linking>");
+      assert.notInclude(result!.systemPrompt, "### Visuals and preview");
     }
   });
 
-  it("sets the guidance section on Pi builds with prompt sections", async () => {
-    const bridge = await loadMcpBridge();
+  it("sets the guidance section on Pi builds with prompt sections and respects T3_PI_INSTRUCTIONS", async () => {
+    const bridge = await loadMcpBridge({
+      instructions: "orchestration,pullRequestLinking,issueLinking,visuals",
+    });
     const sections: Record<string, string> = {};
     const result = await bridge.handlers.get("before_agent_start")!(
       { systemPrompt: "base", systemPromptOptions: { sections } },
@@ -106,6 +109,16 @@ describe("Pi orchestration prompt section", () => {
     assert.isUndefined(result);
     assert.include(sections.t3_code_orchestration, "orchestrator_capabilities");
     assert.include(sections.t3_code_orchestration, PULL_REQUEST_LINKING_INSTRUCTIONS);
+    assert.include(sections.t3_code_orchestration, "### Visuals and preview");
+
+    const disabledBridge = await loadMcpBridge({ instructions: "none" });
+    const disabledSections: Record<string, string> = {};
+    const disabledResult = await disabledBridge.handlers.get("before_agent_start")!(
+      { systemPrompt: "base", systemPromptOptions: { sections: disabledSections } },
+      { ui: { notify: assert.fail } },
+    );
+    assert.isUndefined(disabledResult);
+    assert.isUndefined(disabledSections.t3_code_orchestration);
   });
 });
 

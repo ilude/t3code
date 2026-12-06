@@ -18,4 +18,22 @@ describe("T3ProjectFileFromJson", () => {
     expect(decoded.iconPath).toBe("assets/logo.svg");
     expect(decoded.scripts?.[0]).toEqual({ name: "Dev", command: "pnpm dev", stopOnSettle: true });
   });
+
+  it("decodes declarative agentInstructions toggles", () => {
+    const decoded = decodeJson(`{
+      "agentInstructions": {
+        "orchestration": false,
+        "pullRequestLinking": true,
+        "issueLinking": false,
+        "visuals": true
+      }
+    }`);
+
+    expect(decoded.agentInstructions).toEqual({
+      orchestration: false,
+      pullRequestLinking: true,
+      issueLinking: false,
+      visuals: true,
+    });
+  });
 });

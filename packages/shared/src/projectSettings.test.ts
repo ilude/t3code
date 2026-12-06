@@ -364,4 +364,55 @@ describe("resolveWorktreeCleanup", () => {
         .worktreeAfterDays,
     ).toBe(8);
   });
+
+  it("resolves agent instruction toggles across project, environment, t3.json, and opt-in defaults", () => {
+    const defaults = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, null);
+    expect(defaults.settings.agentOrchestrationInstructions).toBe(true);
+    expect(defaults.settings.agentPullRequestLinkingInstructions).toBe(false);
+    expect(defaults.settings.agentIssueLinkingInstructions).toBe(false);
+    expect(defaults.settings.agentVisualsInstructions).toBe(false);
+
+    const fromFile = resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId, null, {
+      agentInstructions: {
+        orchestration: false,
+        pullRequestLinking: true,
+        issueLinking: true,
+        visuals: true,
+      },
+    });
+    expect(fromFile.settings.agentOrchestrationInstructions).toBe(false);
+    expect(fromFile.settings.agentPullRequestLinkingInstructions).toBe(true);
+    expect(fromFile.settings.agentIssueLinkingInstructions).toBe(true);
+    expect(fromFile.settings.agentVisualsInstructions).toBe(true);
+    expect(fromFile.sources.agentPullRequestLinkingInstructions).toBe("t3.json");
+
+    const envAndProject = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      agentPullRequestLinkingInstructions: false,
+      projectSettingsOverrides: {
+        [projectId]: {
+          agentIssueLinkingInstructions: false,
+          agentOrchestrationInstructions: true,
+        },
+      },
+    });
+    const resolved = resolveProjectSettings(envAndProject, projectId, null, {
+      agentInstructions: {
+        orchestration: false,
+        pullRequestLinking: true,
+        issueLinking: true,
+        visuals: true,
+      },
+    });
+    // Project override beats t3.json
+    expect(resolved.settings.agentOrchestrationInstructions).toBe(true);
+    expect(resolved.sources.agentOrchestrationInstructions).toBe("project");
+    expect(resolved.settings.agentIssueLinkingInstructions).toBe(false);
+    expect(resolved.sources.agentIssueLinkingInstructions).toBe("project");
+    // Environment setting beats t3.json
+    expect(resolved.settings.agentPullRequestLinkingInstructions).toBe(false);
+    expect(resolved.sources.agentPullRequestLinkingInstructions).toBe("environment");
+    // Unset keys still inherit from t3.json
+    expect(resolved.settings.agentVisualsInstructions).toBe(true);
+    expect(resolved.sources.agentVisualsInstructions).toBe("t3.json");
+  });
 });

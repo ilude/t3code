@@ -105,8 +105,9 @@ export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSetti
   if (setting !== null) {
     return { value: setting as ResolvedServerSettings[K], source: "environment" };
   }
-  const { field, builtIn } = PROJECT_FILE_BACKED_SETTINGS[key];
-  const fromFile = projectFile?.[field] as ResolvedServerSettings[K] | undefined;
+  const { read, builtIn } = PROJECT_FILE_BACKED_SETTINGS[key];
+  const fromFile =
+    projectFile === null ? undefined : (read(projectFile) as ResolvedServerSettings[K] | undefined);
   return fromFile === undefined
     ? { value: builtIn as ResolvedServerSettings[K], source: "environment" }
     : { value: fromFile, source: "t3.json" };

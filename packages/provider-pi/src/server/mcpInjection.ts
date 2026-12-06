@@ -1,4 +1,8 @@
-import { trimUnescapedCliArgEdges } from "@t3tools/contracts";
+import {
+  DEFAULT_AGENT_INSTRUCTIONS,
+  type ResolvedAgentInstructions,
+  trimUnescapedCliArgEdges,
+} from "@t3tools/contracts";
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,6 +13,7 @@ import {
   PI_T3_MCP_EXTENSION_SOURCE,
   T3_MCP_BEARER_ENV,
   T3_MCP_URL_ENV,
+  T3_PI_INSTRUCTIONS_ENV,
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
 } from "./mcpExtensionSource.ts";
@@ -250,6 +255,17 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
   return dest;
 });
 
+function formatPiInstructionsEnv(instructions: ResolvedAgentInstructions | undefined): string {
+  const resolved = instructions ?? DEFAULT_AGENT_INSTRUCTIONS;
+  const enabled = [
+    resolved.orchestration ? "orchestration" : "",
+    resolved.pullRequestLinking ? "pullRequestLinking" : "",
+    resolved.issueLinking ? "issueLinking" : "",
+    resolved.visuals ? "visuals" : "",
+  ].filter(Boolean);
+  return enabled.length === 0 ? "none" : enabled.join(",");
+}
+
 export function buildPiRpcLaunch(input: {
   readonly launchArgs: ReadonlyArray<string>;
   readonly environment: NodeJS.ProcessEnv;
@@ -301,6 +317,7 @@ export function buildPiRpcLaunch(input: {
   delete environment[T3_MCP_URL_ENV];
   delete environment[T3_MCP_BEARER_ENV];
   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+  delete environment[T3_PI_INSTRUCTIONS_ENV];
 
   return {
     args,
@@ -321,6 +338,7 @@ export function buildPiRpcLaunch(input: {
             [T3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),
+            [T3_PI_INSTRUCTIONS_ENV]: formatPiInstructionsEnv(input.mcpSession.agentInstructions),
           }
         : {}),
     },
