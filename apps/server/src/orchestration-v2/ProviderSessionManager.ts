@@ -3,6 +3,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
+  DEFAULT_AGENT_INSTRUCTIONS,
   isOrchestrationV2WorkActive,
   ModelSelection,
   type OrchestrationV2AppThread,
@@ -17,6 +18,8 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
+  resolvedAgentInstructionsFromSettings,
+  type ResolvedAgentInstructions,
   type RunId,
   ThreadId,
   type OrchestrationV2TurnItem,
@@ -56,6 +59,7 @@ import {
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
@@ -504,6 +508,9 @@ export const layerWithOptions = (
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
+      const projectFileLoader = yield* Effect.serviceOption(
+        T3ProjectFileLoader.T3ProjectFileLoader,
+      );
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
       const withEnvironmentReferences = Effect.fn(
         "ProviderSessionManagerV2.withEnvironmentReferences",
@@ -557,6 +564,29 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      const resolveThreadAgentInstructions = Effect.fn(
+        "ProviderSessionManagerV2.resolveThreadAgentInstructions",
+      )(function* (threadId: ThreadId): Effect.fn.Return<ResolvedAgentInstructions> {
+        if (Option.isNone(serverSettings)) return DEFAULT_AGENT_INSTRUCTIONS;
+        return yield* Effect.gen(function* () {
+          const settings = yield* serverSettings.value.getSettings;
+          const thread = yield* projectionStore.getThread(threadId);
+          const project = Option.isSome(projectService)
+            ? yield* projectService.value.getById(thread.projectId)
+            : Option.none();
+          const projectFile =
+            Option.isSome(project) && Option.isSome(projectFileLoader)
+              ? Option.getOrNull(yield* projectFileLoader.value.load(project.value.workspaceRoot))
+              : null;
+          const effective = resolveProjectSettings(
+            settings,
+            thread.projectId,
+            null,
+            projectFile,
+          ).settings;
+          return resolvedAgentInstructionsFromSettings(effective);
+        }).pipe(Effect.orElseSucceed(() => DEFAULT_AGENT_INSTRUCTIONS));
+      });
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -757,6 +787,7 @@ export const layerWithOptions = (
                   device: deviceToolsAvailable,
                   tools,
                 } = yield* agentAccessSettings(threadId);
+                const agentInstructions = yield* resolveThreadAgentInstructions(threadId);
                 const capabilities = new Set<
                   import("../mcp/McpInvocationContext.ts").McpCapability
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
@@ -809,6 +840,7 @@ export const layerWithOptions = (
                       yield* mcpSessions.set({
                         ...existing,
                         ...gatewaySignInRequiredFor(threadId),
+                        agentInstructions,
                         tools: yield* routeThroughGateway(
                           threadId,
                           providerInstanceId,
@@ -849,6 +881,7 @@ export const layerWithOptions = (
                 yield* mcpSessions.set({
                   ...credential.config,
                   ...gatewaySignInRequiredFor(threadId),
+                  agentInstructions,
                   tools: yield* routeThroughGateway(
                     threadId,
                     providerInstanceId,
@@ -3090,8 +3123,13 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all({
+                agentFeedback: agentFeedbackMode,
+                agentInstructions: resolveThreadAgentInstructions(input.threadId),
+              }).pipe(
+                Effect.flatMap(({ agentFeedback, agentInstructions }) =>
+                  runtime.startTurn({ ...input, agentFeedback, agentInstructions }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

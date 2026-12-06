@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { DEFAULT_AGENT_INSTRUCTIONS } from "./agentInstructions.ts";
 import { ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { ProjectScriptIcon } from "./project.ts";
 import type { ProjectScopedServerSettingKey, ServerSettings } from "./settings.ts";
@@ -76,6 +77,37 @@ export const T3ProjectFileScript = Schema.Struct({
 });
 export type T3ProjectFileScript = typeof T3ProjectFileScript.Type;
 
+export const T3ProjectFileAgentInstructions = Schema.Struct({
+  orchestration: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Include T3 Code's orchestration instructions (subagents, threads, linked environments, secrets, MCP management). Built-in default: true.",
+    }),
+  ),
+  pullRequestLinking: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Include T3 Code's pull request linking, watching, and PR-tool workflow instructions. Built-in default: false (opt-in).",
+    }),
+  ),
+  issueLinking: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Include T3 Code's issue-linking instruction (`link_issue`). Built-in default: false (opt-in).",
+    }),
+  ),
+  visuals: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description:
+        "Include T3 Code's visuals and preview workflow instructions (`html_preview`, `html_render`, `preview_*` rules). Built-in default: false (opt-in).",
+    }),
+  ),
+}).annotate({
+  description:
+    "Declarative opt-in/opt-out toggles for T3 Code's built-in agent instructions. Environment and project overrides in Settings take precedence.",
+});
+export type T3ProjectFileAgentInstructions = typeof T3ProjectFileAgentInstructions.Type;
+
 export const T3ProjectFile = Schema.Struct({
   $schema: Schema.optionalKey(
     Schema.String.annotate({
@@ -141,6 +173,7 @@ export const T3ProjectFile = Schema.Struct({
       T3_PROJECT_FILE_PATH_MAX_LENGTH,
     ),
   ),
+  agentInstructions: Schema.optionalKey(T3ProjectFileAgentInstructions),
   scripts: Schema.optionalKey(
     Schema.Array(T3ProjectFileScript)
       .annotate({
@@ -157,18 +190,34 @@ export type T3ProjectFile = typeof T3ProjectFile.Type;
 
 /** Keys must be nullable in ServerSettings so both environment and project overrides can inherit t3.json. */
 export const PROJECT_FILE_BACKED_SETTINGS = {
-  defaultThreadEnvMode: { field: "defaultThreadEnvMode", builtIn: "local" },
-  worktreeSubmodules: { field: "worktreeSubmodules", builtIn: "recursive" },
+  defaultThreadEnvMode: {
+    read: (file: T3ProjectFile) => file.defaultThreadEnvMode,
+    builtIn: "local" as const,
+  },
+  worktreeSubmodules: {
+    read: (file: T3ProjectFile) => file.worktreeSubmodules,
+    builtIn: "recursive" as const,
+  },
+  agentOrchestrationInstructions: {
+    read: (file: T3ProjectFile) => file.agentInstructions?.orchestration,
+    builtIn: DEFAULT_AGENT_INSTRUCTIONS.orchestration,
+  },
+  agentPullRequestLinkingInstructions: {
+    read: (file: T3ProjectFile) => file.agentInstructions?.pullRequestLinking,
+    builtIn: DEFAULT_AGENT_INSTRUCTIONS.pullRequestLinking,
+  },
+  agentIssueLinkingInstructions: {
+    read: (file: T3ProjectFile) => file.agentInstructions?.issueLinking,
+    builtIn: DEFAULT_AGENT_INSTRUCTIONS.issueLinking,
+  },
+  agentVisualsInstructions: {
+    read: (file: T3ProjectFile) => file.agentInstructions?.visuals,
+    builtIn: DEFAULT_AGENT_INSTRUCTIONS.visuals,
+  },
 } as const satisfies {
   // providerInstances overrides individual fields, so it cannot use whole-setting file inheritance.
   readonly [K in ProjectScopedServerSettingKey & keyof ServerSettings]?: {
-    readonly field: {
-      readonly [F in keyof T3ProjectFile]: T3ProjectFile[F] extends
-        | Exclude<ServerSettings[K], null>
-        | undefined
-        ? F
-        : never;
-    }[keyof T3ProjectFile];
+    readonly read: (file: T3ProjectFile) => Exclude<ServerSettings[K], null> | undefined;
     readonly builtIn: Exclude<ServerSettings[K], null>;
   };
 };

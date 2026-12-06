@@ -1,9 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 
 import {
+  DEFAULT_AGENT_INSTRUCTIONS,
   type ChatAttachment,
   type MessageId,
   type ModelSelection,
+  type ResolvedAgentInstructions,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2PlanArtifact,
@@ -278,6 +280,7 @@ export interface AcpAdapterV2RuntimeInput {
   readonly mcpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly acpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly httpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
+  readonly agentInstructions?: ResolvedAgentInstructions;
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly resumeSessionId?: string;
   readonly interruptPromptOnCancel?: boolean;
@@ -1190,6 +1193,7 @@ interface AcpMcpContext {
   readonly authorization?: string;
   /** Only proxy mode reaches the stdio and MCP-over-ACP bridges; Copilot lists every tool there. */
   readonly bridgeToolExposure?: McpProviderSession.McpToolExposureMode;
+  readonly agentInstructions?: ResolvedAgentInstructions;
 }
 
 function mcpToolExposureMode(
@@ -1342,6 +1346,9 @@ export function acpMcpContext(
     endpoint: session.endpoint,
     authorization: session.authorizationHeader,
     ...(bridgeToolExposure === undefined ? {} : { bridgeToolExposure }),
+    ...(session.agentInstructions === undefined
+      ? {}
+      : { agentInstructions: session.agentInstructions }),
     processEnvironment: {
       // The thread id every process the agent starts inherits, so a tool run
       // from its shell can find its T3 thread. Claude and Codex sessions set
@@ -3753,6 +3760,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             mcpServers: mcpContext.servers,
             acpMcpServers: mcpContext.acpServers,
             httpMcpServers: mcpContext.httpServers,
+            ...(mcpContext.agentInstructions === undefined
+              ? {}
+              : { agentInstructions: mcpContext.agentInstructions }),
             ...(mcpContext.processEnvironment === undefined
               ? {}
               : { processEnvironment: mcpContext.processEnvironment }),
@@ -11017,11 +11027,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         ) {
           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
           const toolExposure = mcpToolExposureMode(flavor.deferMcpTools);
+          const effectiveAgentInstructions =
+            turnInput.agentInstructions ??
+            mcpSession?.agentInstructions ??
+            DEFAULT_AGENT_INSTRUCTIONS;
           const instructionState = {
             interactionMode: turnInput.runtimePolicy.interactionMode,
             hasT3Mcp: mcpSession !== undefined,
             hasDeviceTools: mcpSession?.capabilities?.has("device") === true,
             ...(toolExposure === undefined ? {} : { toolExposure }),
+            agentInstructions: effectiveAgentInstructions,
           } satisfies T3AcpInstructionState;
           const userText =
             flavor.rewriteUserText === undefined
@@ -11063,14 +11078,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               : { previousState: previousInstructionState }),
           });
           const sessionSetup = yield* Ref.get(activeSessionSetup);
+          const carriedInSession =
+            sessionSetup !== null &&
+            flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) === true;
           const runtimeInstructions = buildRuntimeInstructions({
             agentFeedback: instructionState.hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
             harness: flavor.runtimeHarness ?? driver,
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,
-            pullRequestLinking:
-              sessionSetup === null ||
-              flavor.sessionCarriesPullRequestLinking?.(sessionSetup.initializeResult) !== true,
+            pullRequestLinking: !carriedInSession && effectiveAgentInstructions.pullRequestLinking,
+            issueLinking: !carriedInSession && effectiveAgentInstructions.issueLinking,
           });
           // The agent keeps its own history, so resend only after compaction or when the text changes.
           const sendRuntimeInstructions =

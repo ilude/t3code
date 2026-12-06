@@ -3,10 +3,50 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
+  T3_CODE_VISUALS_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
+
+describe("T3 agent instruction toggles", () => {
+  it("defaults visuals off, keeps core orchestration on, and honors per-section toggles", () => {
+    const defaults = t3CodeOrchestrationSections();
+    assert.isTrue(defaults.some((section) => section.includes("orchestrator_capabilities")));
+    assert.isFalse(defaults.some((section) => section.includes("html_preview")));
+
+    const withVisuals = t3CodeOrchestrationSections({ visuals: true });
+    assert.isTrue(withVisuals.some((section) => section.includes(T3_CODE_VISUALS_INSTRUCTIONS)));
+
+    assert.deepEqual(t3CodeOrchestrationSections({ orchestration: false, visuals: false }), []);
+    assert.isUndefined(
+      t3OrchestrationSystemPrompt(true, false, {
+        orchestration: false,
+        pullRequestLinking: false,
+        issueLinking: false,
+        visuals: false,
+      }),
+    );
+
+    const acpOff = t3AcpPromptWithInstructions({
+      prompt: "Hello.",
+      state: {
+        interactionMode: "default",
+        hasT3Mcp: true,
+        hasDeviceTools: false,
+        agentInstructions: {
+          orchestration: false,
+          pullRequestLinking: false,
+          issueLinking: false,
+          visuals: false,
+        },
+      },
+    });
+    assert.notInclude(acpOff, "## T3 Code orchestration");
+    assert.notInclude(acpOff, "### Visuals and preview");
+  });
+});
 
 describe("T3 device instructions", () => {
   it("reach OpenCode and Cursor only when the session holds device access", () => {

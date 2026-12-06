@@ -1,6 +1,7 @@
 import type {
   EnvironmentId,
   ProviderInstanceId,
+  ResolvedAgentInstructions,
   ResolvedMcpServer,
   ThreadId,
 } from "@t3tools/contracts";
@@ -67,6 +68,8 @@ export interface McpProviderSessionConfig {
   readonly hasPendingWake?: Effect.Effect<boolean>;
   /** The user's servers and skill switches; absent means none. */
   readonly tools?: McpProviderSessionTools;
+  /** Resolved opt-in/opt-out toggles for T3 Code's built-in agent instructions. */
+  readonly agentInstructions?: ResolvedAgentInstructions;
   /**
    * Labs MCP gateway: whether T3 must sign this routed server in again before it can serve it.
    * Its failed startup then gets a Sign in card, which a plain gateway refusal never shows.

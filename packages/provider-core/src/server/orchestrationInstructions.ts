@@ -1,8 +1,23 @@
-import type { ProviderInteractionMode } from "@t3tools/contracts";
+import {
+  DEFAULT_AGENT_INSTRUCTIONS,
+  sameResolvedAgentInstructions,
+  type ProviderInteractionMode,
+  type ResolvedAgentInstructions,
+} from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
-// Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export interface T3CodeOrchestrationSectionOptions {
+  readonly nativeSubagents?: boolean;
+  readonly orchestration?: boolean;
+  readonly visuals?: boolean;
+}
+
+export const T3_CODE_VISUALS_INSTRUCTIONS = `### Visuals and preview
+
+- Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
+- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`;
+
+const t3CodeCoreOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
 Ordinary coding tasks need no T3 tools.
@@ -24,16 +39,41 @@ Ordinary coding tasks need no T3 tools.
 - A login, token, PIN, pairing code or sudo password only the user can give: call \`request_secret\`, not a chat ask or a handoff. Not for access you have. Sudo: if \`sudo -n <cmd>\` needs a password, use \`delivery: "file"\` and run \`sudo -S -p '' <cmd> < "$file"\`; the password takes stdin, so give other input as a file argument. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
 - T3 tools may load late. Try the name once before you call it absent.`,
-  `### Visuals and preview
-
-- Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
-- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
 ];
 
-export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
+// Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
+export const t3CodeOrchestrationSections = (
+  options: boolean | T3CodeOrchestrationSectionOptions = true,
+): ReadonlyArray<string> => {
+  const resolved =
+    typeof options === "boolean"
+      ? {
+          nativeSubagents: options,
+          orchestration: DEFAULT_AGENT_INSTRUCTIONS.orchestration,
+          visuals: DEFAULT_AGENT_INSTRUCTIONS.visuals,
+        }
+      : {
+          nativeSubagents: options.nativeSubagents ?? true,
+          orchestration: options.orchestration ?? DEFAULT_AGENT_INSTRUCTIONS.orchestration,
+          visuals: options.visuals ?? DEFAULT_AGENT_INSTRUCTIONS.visuals,
+        };
+  return [
+    ...(resolved.orchestration ? t3CodeCoreOrchestrationSections(resolved.nativeSubagents) : []),
+    ...(resolved.visuals ? [T3_CODE_VISUALS_INSTRUCTIONS] : []),
+  ];
+};
 
-${t3CodeOrchestrationSections().join("\n\n")}
-`;
+export const T3_CODE_ORCHESTRATION_CORE_INSTRUCTIONS =
+  t3CodeCoreOrchestrationSections().join("\n\n");
+
+export function buildOrchestrationInstructions(
+  options?: T3CodeOrchestrationSectionOptions,
+): string {
+  const sections = t3CodeOrchestrationSections(options ?? {});
+  return sections.length === 0 ? "" : `\n\n${sections.join("\n\n")}\n`;
+}
+
+export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = buildOrchestrationInstructions();
 
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
@@ -81,6 +121,7 @@ export interface T3AcpInstructionState {
   readonly hasT3Mcp: boolean;
   readonly hasDeviceTools: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
+  readonly agentInstructions?: ResolvedAgentInstructions | undefined;
 }
 
 /** ACP lacks system/developer fields; inject context on first prompt and tool/mode changes. */
@@ -92,13 +133,23 @@ export function t3AcpPromptWithInstructions(input: {
   // Native slash commands must remain at the start of the prompt.
   if (input.prompt.trimStart().startsWith("/")) return input.prompt;
   if (
-    input.previousState?.interactionMode === input.state.interactionMode &&
+    input.previousState !== undefined &&
+    input.previousState.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
-    input.previousState.toolExposure === input.state.toolExposure
+    input.previousState.toolExposure === input.state.toolExposure &&
+    sameResolvedAgentInstructions(
+      input.previousState.agentInstructions,
+      input.state.agentInstructions,
+    )
   ) {
     return input.prompt;
   }
+  const resolvedInstructions = input.state.agentInstructions ?? DEFAULT_AGENT_INSTRUCTIONS;
+  const orchestrationText = buildOrchestrationInstructions({
+    orchestration: resolvedInstructions.orchestration,
+    visuals: resolvedInstructions.visuals,
+  }).trim();
   const instructions = [
     input.state.interactionMode === "plan"
       ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
@@ -107,7 +158,7 @@ export function t3AcpPromptWithInstructions(input: {
       ? [
           T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
-          T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          ...(orchestrationText === "" ? [] : [orchestrationText]),
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
@@ -118,10 +169,20 @@ export function t3AcpPromptWithInstructions(input: {
   return `<t3_code_instructions>\n${instructions.join("\n\n")}\n</t3_code_instructions>\n\n<user_request>\n${input.prompt}\n</user_request>`;
 }
 
-const orchestrationInstructions = (hasDeviceTools: boolean) =>
-  hasDeviceTools
-    ? `${T3_CODE_ORCHESTRATION_INSTRUCTIONS}\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n`
-    : T3_CODE_ORCHESTRATION_INSTRUCTIONS;
+const orchestrationInstructions = (
+  hasDeviceTools: boolean,
+  agentInstructions: ResolvedAgentInstructions = DEFAULT_AGENT_INSTRUCTIONS,
+): string | undefined => {
+  const orchestrationText = buildOrchestrationInstructions({
+    orchestration: agentInstructions.orchestration,
+    visuals: agentInstructions.visuals,
+  });
+  const parts = [
+    orchestrationText,
+    hasDeviceTools ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS}\n` : "",
+  ].filter(Boolean);
+  return parts.length === 0 ? undefined : parts.join("");
+};
 
 function prependT3OrchestrationInstructions(prompt: string, instructions: string): string {
   return `<t3_code_orchestration_instructions>${instructions.trim()}</t3_code_orchestration_instructions>\n\n<user_request>\n${prompt}\n</user_request>`;
@@ -134,6 +195,7 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  readonly agentInstructions?: ResolvedAgentInstructions | undefined;
   /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
   readonly providerInstructions?: string;
   readonly providerInstructionsDelivered?: boolean;
@@ -141,7 +203,7 @@ export function t3OrchestrationPrompt(input: {
   if (!input.hasT3Mcp) return input.prompt;
   const instructions = [
     !input.orchestrationDelivered
-      ? orchestrationInstructions(input.hasDeviceTools)
+      ? orchestrationInstructions(input.hasDeviceTools, input.agentInstructions)
       : input.hasDeviceTools && !input.deviceInstructionsDelivered
         ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
         : undefined,
@@ -155,6 +217,7 @@ export function t3OrchestrationPrompt(input: {
 export function t3OrchestrationSystemPrompt(
   hasT3Mcp: boolean,
   hasDeviceTools: boolean,
+  agentInstructions?: ResolvedAgentInstructions,
 ): string | undefined {
-  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools) : undefined;
+  return hasT3Mcp ? orchestrationInstructions(hasDeviceTools, agentInstructions) : undefined;
 }

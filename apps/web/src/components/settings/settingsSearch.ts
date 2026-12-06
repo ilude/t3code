@@ -958,6 +958,44 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("git submodule init recursive top-level none worktree t3.json")],
   },
   {
+    id: "agent-orchestration-instructions",
+    title: msg("Orchestration instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("agent instructions prompt injection orchestration delegate subagent thread t3.json"),
+    ],
+  },
+  {
+    id: "agent-pr-linking-instructions",
+    title: msg("Pull request linking instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("agent instructions prompt injection pull request pr link watch opt-in t3.json"),
+    ],
+  },
+  {
+    id: "agent-issue-linking-instructions",
+    title: msg("Issue linking instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("agent instructions prompt injection issue link_issue tracker opt-in t3.json"),
+    ],
+  },
+  {
+    id: "agent-visuals-instructions",
+    title: msg("Visuals and preview instructions"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [
+      msg(
+        "agent instructions prompt injection visuals html_preview html_render chart opt-in t3.json",
+      ),
+    ],
+  },
+  {
     id: "start-from-origin",
     title: msg("Start from remote"),
     to: "/settings/worktrees",
