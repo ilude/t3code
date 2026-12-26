@@ -19,6 +19,8 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -1604,10 +1606,34 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
         (run) => run.userMessageId === delivery.messageId,
       )!;
       const childRun = (yield* orchestrator.getThreadProjection(sibling.childThreadId!)).runs[0]!;
+      const childAttemptId = RunAttemptId.make(`${key}-child-attempt`);
+      const reportedOutcome = {
+        status: "blocked",
+        summary: "Deployment needs external approval.",
+      } as const;
       const completeSibling = Effect.gen(function* () {
         const afterSequence = yield* sink.latestSequence();
         yield* sink.write({
           events: [
+            {
+              id: EventId.make(`event:${key}-child-task-report`),
+              type: "provider-turn.updated",
+              threadId: sibling.childThreadId!,
+              runId: childRun.id,
+              occurredAt: now,
+              payload: {
+                id: ProviderTurnId.make(`${key}-child-turn`),
+                providerThreadId: ProviderThreadId.make(`${key}-child-provider-thread`),
+                nodeId: childRun.rootNodeId ?? NodeId.make(`${key}-child-root`),
+                runAttemptId: childAttemptId,
+                nativeTurnRef: null,
+                ordinal: 1,
+                status: "completed",
+                startedAt: now,
+                completedAt: now,
+                taskReport: { runId: childRun.id, outcome: reportedOutcome },
+              },
+            },
             {
               ...runEvent({
                 threadId: sibling.childThreadId!,
@@ -1616,7 +1642,12 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
                 status: "completed",
                 now,
               }),
-              payload: { ...childRun, status: "completed", completedAt: now },
+              payload: {
+                ...childRun,
+                activeAttemptId: childAttemptId,
+                status: "completed",
+                completedAt: now,
+              },
             },
           ],
         });
@@ -1628,6 +1659,14 @@ it.layer(layerContinuationWorkerTest)("interrupted completion wakes", (it) => {
               stored.event.payload.status === "completed",
           ),
           Stream.take(1),
+          Stream.tap(({ event }) =>
+            Effect.sync(() => {
+              assert.deepEqual(
+                event.type === "subagent.updated" ? event.payload.reportedOutcome : undefined,
+                reportedOutcome,
+              );
+            }),
+          ),
           Stream.runDrain,
           Effect.as(afterSequence),
         );

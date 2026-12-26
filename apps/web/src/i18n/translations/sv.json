@@ -3484,6 +3484,11 @@
   "d842d00ea0b81447": "Gren",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Arbetsyta",
+  "66618aff90521198": ["Rapporterat som klart: ", ["summary"]],
+  "929fa83b8030b2b4": ["Rapporterat som delvis klart: ", ["summary"]],
+  "b70d3710f9c9081b": ["Rapporterat hinder: ", ["summary"]],
+  "ed82de81d5577fc9": ["Rapporterat fel: ", ["summary"]],
+  "0139baf303c1e2b4": ["Rapporterat som avbrutet: ", ["summary"]],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3766,6 +3771,28 @@
             }
           ]
         ]
+      }
+    ]
+  ],
+  "f4a4ed35ab6f455d": [
+    ["finished"],
+    " avslutade / ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rapporterat hinder"],
+        "other": [["count"], " rapporterade hinder"]
+      }
+    ]
+  ],
+  "29a58922c6393fda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rapporterat hinder"],
+        "other": [["count"], " rapporterade hinder"]
       }
     ]
   ],

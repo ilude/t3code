@@ -5,6 +5,7 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
+  formatSubagentReportedOutcome,
   resolveSubagentMetadata,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -35,6 +36,7 @@ type SubagentRowSubagent = Pick<
   | "status"
   | "progress"
   | "result"
+  | "reportedOutcome"
   | "remoteChild"
 >;
 
@@ -51,7 +53,11 @@ export function SubagentRow(props: {
     props.canOpenRemote,
     messages,
   );
-  const detail = subagentCardDetail(presentation.detail);
+  const report = props.subagent.reportedOutcome;
+  const detail =
+    report === undefined
+      ? subagentCardDetail(presentation.detail)
+      : formatSubagentReportedOutcome(report, messages);
   return (
     <View className="flex-row gap-3">
       <View className="h-5 justify-center">

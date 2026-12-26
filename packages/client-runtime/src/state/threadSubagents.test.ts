@@ -3,6 +3,7 @@ import {
   NodeId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderThreadId,
   RunId,
   ThreadId,
   type OrchestrationV2Subagent,
@@ -184,6 +185,70 @@ describe("deriveThreadTurnSubagents", () => {
     });
 
     expect(resolveSubagentPillSegment(turn)?.label).toBe("2 done");
+  });
+
+  it("keeps reported blockers visible until a follow-up in that child starts", () => {
+    const child = ThreadId.make("deployment-child");
+    const deployment = subagent({
+      id: "deployment",
+      childThreadId: child,
+      status: "completed",
+      reportedOutcome: { status: "blocked", summary: "Deployment needs external approval." },
+    });
+    const otherAgents = [
+      subagent({ id: "validation", status: "completed" }),
+      subagent({ id: "review", status: "completed" }),
+      subagent({ id: "docs", status: "completed" }),
+      subagent({ id: "prepare", status: "failed" }),
+    ];
+    const runs = [finishedRun, run("run-2", "completed")];
+    const before = deriveThreadTurnSubagents({ runs, subagents: [...otherAgents, deployment] });
+    expect(resolveSubagentPillSegment(before)?.label).toBe("5 finished / 1 reported blocker");
+
+    const followup = subagent({
+      id: "followup",
+      childThreadId: child,
+      runId: RunId.make("run-2"),
+      startedAt: at("2026-06-20T00:00:02.000Z"),
+      status: "pending",
+    });
+    const queued = deriveThreadTurnSubagents({ runs, subagents: [deployment, followup] });
+    expect([...queued!.reportedBlockers]).toEqual([deployment.id]);
+
+    const cancelled = deriveThreadTurnSubagents({
+      runs,
+      subagents: [deployment, { ...followup, status: "cancelled" }],
+    });
+    expect([...cancelled!.reportedBlockers]).toEqual([deployment.id]);
+
+    const running = deriveThreadTurnSubagents({
+      runs,
+      subagents: [deployment, { ...followup, status: "running" }],
+    });
+    expect(running?.reportedBlockers.size).toBe(0);
+
+    const secondBlocker = subagent({
+      id: "access",
+      childThreadId: ThreadId.make("access-child"),
+      status: "completed",
+      reportedOutcome: { status: "blocked", summary: "Missing access." },
+    });
+    const both = deriveThreadTurnSubagents({ runs, subagents: [deployment, secondBlocker] });
+    expect(resolveSubagentPillSegment(both)?.label).toBe("2 finished / 2 reported blockers");
+
+    const finished = deriveThreadTurnSubagents({
+      runs,
+      subagents: [
+        deployment,
+        secondBlocker,
+        {
+          ...followup,
+          status: "completed",
+          providerThreadId: ProviderThreadId.make("deployment-provider-thread"),
+        },
+      ],
+    });
+    expect([...finished!.reportedBlockers]).toEqual([secondBlocker.id]);
   });
 
   it("drops finished agents from the pill once a later turn ran without any", () => {

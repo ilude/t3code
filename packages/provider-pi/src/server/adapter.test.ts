@@ -2027,6 +2027,45 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("keeps a structured task report separate from the Pi turn status", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread, "default", [], "Deploy", undefined, 1);
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({ type: "agent_start" });
+      const summary = "Deployment needs external approval.";
+      yield* fake.emit({
+        type: "tool_execution_end",
+        toolName: "t3_role_parent",
+        toolCallId: "report",
+        isError: false,
+        result: {
+          content: [],
+          details: { recorded: true, runId: "run-1", roleOutcome: "blocked", summary },
+        },
+      });
+      yield* fake.emit({ type: "agent_end", messages: [], willRetry: false });
+      yield* fake.emit({ type: "agent_settled" });
+      const completed = yield* takeEvent(
+        (event) =>
+          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+      );
+      assert.deepEqual(
+        completed.type === "provider_turn.updated" ? completed.providerTurn.taskReport : undefined,
+        {
+          runId: "run-1",
+          outcome: { status: "blocked", summary },
+        },
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("tracks the session file a user extension switches to during a turn", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;

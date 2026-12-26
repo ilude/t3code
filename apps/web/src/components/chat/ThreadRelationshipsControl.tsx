@@ -12,7 +12,14 @@ import {
   projectedSubagentsToRuntime,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
+import {
+  formatSubagentDisplayTitle,
+  formatSubagentReportedOutcome,
+} from "@t3tools/client-runtime/state/subagent-display";
+import {
+  deriveThreadTurnSubagents,
+  subagentBlockerSummary,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import { deriveProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import {
   deriveThreadRelationshipGraph,
@@ -621,6 +628,7 @@ export function ThreadRelationshipsPanel(props: {
           providerInstanceId: subagent.providerInstanceId,
           origin: subagent.origin,
           modelSelection: subagent.modelSelection,
+          reportedOutcome: subagent.reportedOutcome,
         },
       ],
     ),
@@ -690,9 +698,20 @@ export function ThreadRelationshipsPanel(props: {
   );
   const canDetach = projection ? canDetachThreadProviderSession(projection) : false;
 
+  const turnAgents = projection === null ? null : deriveThreadTurnSubagents(projection);
+  const reportedBlockersByThread = new Map(
+    (turnAgents?.subagents ?? []).flatMap((agent) =>
+      agent.childThreadId !== null &&
+      turnAgents?.reportedBlockers.has(agent.id) &&
+      agent.reportedOutcome !== undefined
+        ? [[agent.childThreadId, agent.reportedOutcome] as const]
+        : [],
+    ),
+  );
   const {
     related = [],
     active = [],
+    blocked = [],
     previous = [],
     sideChats = [],
   } = groupBy(visibleRelationships, ({ threadId, edge }) => {
@@ -700,6 +719,7 @@ export function ThreadRelationshipsPanel(props: {
     if (!isParent && graph.nodes.get(threadId)?.thread?.lineage.sideChat === true)
       return "sideChats";
     if (edge.kind !== "subagent" || isParent) return "related";
+    if (reportedBlockersByThread.has(threadId)) return "blocked";
     return isFinishedAgentStatus(edge.status) ? "previous" : "active";
   });
   const liveShellIds = new Set(relationshipShells.map((thread) => thread.id));
@@ -715,7 +735,9 @@ export function ThreadRelationshipsPanel(props: {
   // (typically when Previous agents is expanded).
   const family = useEnvironmentQuery(
     props.showLineage &&
-      (hasOmittedAppOwnedChild(active) || (previousExpanded && hasOmittedAppOwnedChild(previous)))
+      (hasOmittedAppOwnedChild(active) ||
+        hasOmittedAppOwnedChild(blocked) ||
+        (previousExpanded && hasOmittedAppOwnedChild(previous)))
       ? orchestrationEnvironment.threadFamily({
           environmentId: props.environmentId,
           input: { threadId: props.threadId },
@@ -744,6 +766,7 @@ export function ThreadRelationshipsPanel(props: {
     expanded: boolean;
   }> = [
     { id: "related", label: null, rows: related, expanded: true },
+    { id: "blocked", label: null, rows: blocked, expanded: true },
     { id: "active", label: null, rows: [...active, ...remoteActive], expanded: true },
     {
       id: "previous",
@@ -766,6 +789,7 @@ export function ThreadRelationshipsPanel(props: {
     props.showLineage &&
     (related.length > 0 ||
       active.length > 0 ||
+      blocked.length > 0 ||
       previous.length > 0 ||
       runningCount > 0 ||
       remoteActive.length > 0 ||
@@ -915,6 +939,11 @@ export function ThreadRelationshipsPanel(props: {
     const workflowGroup =
       projectedAgent === undefined ? undefined : workflowGroupsById.get(projectedAgent.id);
     const agent = workflowGroup ? projectedAgent : currentSubagent(projectedAgent, childThread);
+    const report =
+      isSubagent && !isParent
+        ? (reportedBlockersByThread.get(threadId) ??
+          (isFinishedAgentStatus(rowStatus) ? projectedAgent?.reportedOutcome : undefined))
+        : undefined;
     const failed = rowStatus === "failed" || rowStatus === "error";
     const canStop =
       agent &&
@@ -995,6 +1024,16 @@ export function ThreadRelationshipsPanel(props: {
           <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
             {threadTitle}
           </span>
+          {report === undefined ? null : (
+            <span
+              className={cn(
+                "block truncate text-left text-xs",
+                report.status === "blocked" ? "text-warning-foreground" : "text-muted-foreground",
+              )}
+            >
+              {formatSubagentReportedOutcome(report, m)}
+            </span>
+          )}
         </span>
         {agent ? null : (
           <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
@@ -1154,13 +1193,20 @@ export function ThreadRelationshipsPanel(props: {
         <ThreadDetailsSection
           headingId="thread-details-lineage-heading"
           title={
-            runningCount > 0
-              ? gt`Lineage · ${{ runningCount }} running`
-              : gt({ context: "thread details section: parent and child agents" })`Lineage`
+            blocked.length > 0
+              ? subagentBlockerSummary(
+                  turnAgents?.liveCount === 0 ? turnAgents.settledCount : 0,
+                  blocked.length,
+                  m,
+                )
+              : runningCount > 0
+                ? gt`Lineage · ${{ runningCount }} running`
+                : gt({ context: "thread details section: parent and child agents" })`Lineage`
           }
           // A lone "Previous agents" row names itself; the heading returns for status or actions.
           showHeading={
             runningCount > 0 ||
+            blocked.length > 0 ||
             canDetach ||
             related.length > 0 ||
             active.length > 0 ||

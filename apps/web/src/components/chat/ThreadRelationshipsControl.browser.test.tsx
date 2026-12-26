@@ -178,7 +178,7 @@ it.each([["merge", "Could not merge back"]])(
   },
 );
 
-it("opens an idle child beside the thread, and in its place with the modifier", async () => {
+it.each([false, true])("opens a finished child (reported blocker: %s)", async (blocked) => {
   setup();
   const projection = makeThreadProjectionFixture();
   const childId = ThreadId.make("omitted-child");
@@ -203,6 +203,14 @@ it("opens an idle child beside the thread, and in its place with the modifier", 
         model: null,
         status: "completed",
         result: null,
+        ...(blocked
+          ? {
+              reportedOutcome: {
+                status: "blocked",
+                summary: "Deployment needs external approval.",
+              },
+            }
+          : {}),
         startedAt: null,
         completedAt: projection.thread.updatedAt,
         updatedAt: projection.thread.updatedAt,
@@ -217,7 +225,17 @@ it("opens an idle child beside the thread, and in its place with the modifier", 
       showSideChats
     />,
   );
-  await screen.getByRole("button", { name: /Previous agents/ }).click();
+  if (blocked) {
+    await expect.element(screen.getByText("1 finished / 1 reported blocker")).toBeVisible();
+    await expect
+      .element(screen.getByText("Reported blocker: Deployment needs external approval."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /^(approve|open approval)$/i }))
+      .not.toBeInTheDocument();
+  } else {
+    await screen.getByRole("button", { name: /Previous agents/ }).click();
+  }
   const child = screen.getByRole("button", { name: /Idle child/ });
   await expect.element(child).toBeEnabled();
   const panelRef = scopeThreadRef(environmentId, projection.thread.id);

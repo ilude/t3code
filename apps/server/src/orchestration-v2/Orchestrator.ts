@@ -11032,6 +11032,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       progress: undefined,
       cancelledRunId: undefined,
       result: null,
+      reportedOutcome: undefined,
       startedAt: now,
       completedAt: null,
       updatedAt: now,
@@ -16634,6 +16635,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
       const now = yield* DateTime.now;
       const result = subagentResultForRun(childProjection, { ...childRun, status: outcome });
+      const resultRunId =
+        childResult.turnItems.find((item) => item.id === result.turnItemId)?.runId ??
+        childResult.messages.find((message) => message.id === result.messageId)?.runId;
+      const reports = new Map(
+        childProjection.providerTurns
+          .toSorted((a, b) => a.ordinal - b.ordinal)
+          .flatMap((turn) =>
+            turn.taskReport === undefined
+              ? []
+              : [[turn.taskReport.runId, turn.taskReport.outcome] as const],
+          ),
+      );
+      const reportedOutcome =
+        reports.get(childRun.id) ?? (resultRunId == null ? undefined : reports.get(resultRunId));
       const { parentRun, ...parentProjection } = yield* readDelegatedCompletionPlanRecords(
         parentThreadId,
         task,
@@ -16647,6 +16662,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         providerThreadId: childRun.providerThreadId,
         status: terminalStatus,
         result: result.text,
+        reportedOutcome,
         completedAt: now,
         updatedAt: now,
         // The cancelling parent gets no wake, and the task records the run it settled from.

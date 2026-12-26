@@ -1109,6 +1109,11 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
 });
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
+const OrchestrationV2ReportedOutcome = Schema.Struct({
+  status: Schema.Literals(["completed", "partial", "blocked", "failed", "cancelled"]),
+  summary: TrimmedNonEmptyString,
+});
+
 export const OrchestrationV2Subagent = Schema.Struct({
   id: NodeId,
   threadId: ThreadId,
@@ -1144,6 +1149,7 @@ export const OrchestrationV2Subagent = Schema.Struct({
   progress: Schema.optional(Schema.String),
   workflow: Schema.optional(OrchestrationV2SubagentWorkflow),
   result: Schema.NullOr(Schema.String),
+  reportedOutcome: Schema.optional(OrchestrationV2ReportedOutcome),
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
   completedAt: Schema.NullOr(Schema.DateTimeUtc),
   updatedAt: Schema.DateTimeUtc,
@@ -1452,6 +1458,10 @@ export const OrchestrationV2ProviderTurn = Schema.Struct({
   completedAt: Schema.NullOr(Schema.DateTimeUtc),
   tokenUsage: Schema.optional(OrchestrationV2ProviderTurnTokenUsage),
   turnTokenUsage: Schema.optional(TurnTokenUsage),
+  /** An explicit task report, scoped to the T3 run that issued it (which may be a steer). */
+  taskReport: Schema.optional(
+    Schema.Struct({ runId: RunId, outcome: OrchestrationV2ReportedOutcome }),
+  ),
   /** The model the provider reported running this turn's root agent, which can differ from the requested one. */
   model: Schema.optional(TrimmedNonEmptyString),
   /** True when the provider dropped this turn's request before persisting it to native history. */

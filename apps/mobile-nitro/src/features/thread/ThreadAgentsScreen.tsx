@@ -3,6 +3,7 @@ import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   formatSubagentDisplayTitle,
+  formatSubagentReportedOutcome,
   subagentDetailPreview,
   summarizeSubagentStatuses,
 } from "@t3tools/client-runtime/state/subagent-display";
@@ -183,7 +184,10 @@ function AgentRow(props: {
   const { subagent, target } = props;
   const title = agentTitle(subagent, m);
   const color = toneColor(theme, subagent.status);
-  const detail = subagentDetailPreview(subagent);
+  const detail =
+    subagent.reportedOutcome === undefined
+      ? subagentDetailPreview(subagent)
+      : formatSubagentReportedOutcome(subagent.reportedOutcome, m);
   const elapsed = elapsedLabel(subagent, props.nowMs, m);
   const body = (
     <View layout={{ flexDirection: "row", gap: 12, paddingTop: 14, paddingBottom: 14 }}>

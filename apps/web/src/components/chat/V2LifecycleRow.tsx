@@ -24,6 +24,7 @@ import {
 } from "@t3tools/client-runtime/handoff";
 import {
   formatSubagentDisplayTitle,
+  formatSubagentReportedOutcome,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
 import {
@@ -491,7 +492,9 @@ function SubagentTimelineLink(props: {
   const progress = (agent?.progress ?? props.progress)?.trim();
   const settled = SETTLED_SUBAGENT_STATUSES.has(status ?? liveStatus);
   const rawDetail = settled ? result || progress : progress || result;
-  const detail = subagentCardDetail(rawDetail);
+  const report = settled ? agent?.reportedOutcome : undefined;
+  const detail =
+    report === undefined ? subagentCardDetail(rawDetail) : formatSubagentReportedOutcome(report, m);
   const failed = status === "failed";
   const timing = {
     status: liveStatus,
@@ -521,7 +524,11 @@ function SubagentTimelineLink(props: {
         <span
           className={cn(
             "block text-2xs leading-relaxed",
-            failed ? "text-destructive" : "text-muted-foreground",
+            failed
+              ? "text-destructive"
+              : report?.status === "blocked"
+                ? "text-warning-foreground"
+                : "text-muted-foreground",
           )}
         >
           {detail === null ? (
@@ -533,7 +540,8 @@ function SubagentTimelineLink(props: {
           )}
         </span>
       </span>
-      {detail !== null && (props.event !== undefined || status !== "completed") ? (
+      {detail !== null &&
+      (report !== undefined || props.event !== undefined || status !== "completed") ? (
         <span
           className={cn("shrink-0 text-xs", failed ? "text-destructive" : "text-muted-foreground")}
         >

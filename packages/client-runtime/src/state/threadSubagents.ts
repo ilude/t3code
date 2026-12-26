@@ -25,6 +25,7 @@ export interface ThreadTurnSubagents {
   readonly subagents: ReadonlyArray<Subagent>;
   readonly liveCount: number;
   readonly settledCount: number;
+  readonly reportedBlockers: ReadonlySet<Subagent["id"]>;
 }
 
 export interface SubagentPillSegment {
@@ -71,14 +72,42 @@ export function deriveThreadTurnSubagents(
     eligible.some((subagent) => subagent.runId === latestStartedRun.id);
   const runId =
     activeRun?.id ?? (latestStartedRunHasAgents ? latestStartedRun.id : latestUpdated.runId);
+  const latestStartedByChild = new Map<ThreadId, Subagent>();
+  for (const agent of eligible) {
+    if (
+      agent.childThreadId === null ||
+      agent.status === "pending" ||
+      agent.status === "idle" ||
+      (isTerminalSubagentStatus(agent.status) &&
+        agent.providerThreadId === null &&
+        agent.reportedOutcome === undefined)
+    )
+      continue;
+    const previous = latestStartedByChild.get(agent.childThreadId);
+    if (previous === undefined || orderKey(agent) >= orderKey(previous)) {
+      latestStartedByChild.set(agent.childThreadId, agent);
+    }
+  }
+  const reportedBlockers = new Set(
+    [...latestStartedByChild.values()]
+      .filter(
+        (agent) =>
+          isTerminalSubagentStatus(agent.status) && agent.reportedOutcome?.status === "blocked",
+      )
+      .map((agent) => agent.id),
+  );
   const subagents = copySorted(
     eligible.filter(
       (subagent) =>
         subagent.runId === runId ||
         isActiveSubagentStatus(subagent.status) ||
-        subagent.workflow !== undefined,
+        subagent.workflow !== undefined ||
+        reportedBlockers.has(subagent.id),
     ),
-    (left, right) => orderKey(left) - orderKey(right) || left.id.localeCompare(right.id),
+    (left, right) =>
+      Number(reportedBlockers.has(right.id)) - Number(reportedBlockers.has(left.id)) ||
+      orderKey(left) - orderKey(right) ||
+      left.id.localeCompare(right.id),
   );
   if (subagents.length === 0) return null;
 
@@ -95,7 +124,34 @@ export function deriveThreadTurnSubagents(
     subagents,
     liveCount,
     settledCount,
+    reportedBlockers,
   };
+}
+
+export function subagentBlockerSummary(
+  finished: number,
+  count: number,
+  resolve: M = mFallback,
+): string {
+  return finished > 0
+    ? resolve(
+        msg`${{ finished }} finished / ${plural(
+          { count },
+          {
+            one: part`${{ count }} reported blocker`,
+            other: part`${{ count }} reported blockers`,
+          },
+        )}`,
+      )
+    : resolve(
+        msg`${plural(
+          { count },
+          {
+            one: part`${{ count }} reported blocker`,
+            other: part`${{ count }} reported blockers`,
+          },
+        )}`,
+      );
 }
 
 export function resolveSubagentPillSegment(
@@ -103,6 +159,14 @@ export function resolveSubagentPillSegment(
   resolve: M = mFallback,
 ): SubagentPillSegment | null {
   if (turn === null) return null;
+  if (turn.reportedBlockers.size > 0) {
+    const label = subagentBlockerSummary(
+      turn.liveCount > 0 ? 0 : turn.settledCount,
+      turn.reportedBlockers.size,
+      resolve,
+    );
+    return { label, accessibilityLabel: label };
+  }
   // Finished agents stay reachable until a later turn replaces them; workflows always stay reachable.
   if (
     !turn.turnActive &&

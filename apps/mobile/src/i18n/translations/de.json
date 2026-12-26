@@ -7911,6 +7911,11 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Arbeitsbereich",
+  "66618aff90521198": ["Als abgeschlossen gemeldet: ", ["summary"]],
+  "929fa83b8030b2b4": ["Als teilweise erledigt gemeldet: ", ["summary"]],
+  "b70d3710f9c9081b": ["Gemeldetes Hindernis: ", ["summary"]],
+  "ed82de81d5577fc9": ["Gemeldeter Fehlschlag: ", ["summary"]],
+  "0139baf303c1e2b4": ["Als abgebrochen gemeldet: ", ["summary"]],
   "63288c286cbe98fd": [
     [
       "count",
@@ -8172,6 +8177,28 @@
             }
           ]
         ]
+      }
+    ]
+  ],
+  "f4a4ed35ab6f455d": [
+    ["finished"],
+    " beendet / ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gemeldetes Hindernis"],
+        "other": [["count"], " gemeldete Hindernisse"]
+      }
+    ]
+  ],
+  "29a58922c6393fda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " gemeldetes Hindernis"],
+        "other": [["count"], " gemeldete Hindernisse"]
       }
     ]
   ],

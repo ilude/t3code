@@ -3515,6 +3515,11 @@
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Workspace",
+  "66618aff90521198": ["Conclusão relatada: ", ["summary"]],
+  "929fa83b8030b2b4": ["Conclusão parcial relatada: ", ["summary"]],
+  "b70d3710f9c9081b": ["Bloqueio relatado: ", ["summary"]],
+  "ed82de81d5577fc9": ["Falha relatada: ", ["summary"]],
+  "0139baf303c1e2b4": ["Cancelamento relatado: ", ["summary"]],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3797,6 +3802,28 @@
             }
           ]
         ]
+      }
+    ]
+  ],
+  "f4a4ed35ab6f455d": [
+    ["finished"],
+    " execuções encerradas / ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bloqueio relatado"],
+        "other": [["count"], " bloqueios relatados"]
+      }
+    ]
+  ],
+  "29a58922c6393fda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bloqueio relatado"],
+        "other": [["count"], " bloqueios relatados"]
       }
     ]
   ],

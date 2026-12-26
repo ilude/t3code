@@ -3538,6 +3538,11 @@
   "d842d00ea0b81447": "Branche",
   "b92ed6e2a1ff7185": "Worktree",
   "4e224d52b9ff3685": "Espace de travail",
+  "66618aff90521198": ["Achèvement signalé : ", ["summary"]],
+  "929fa83b8030b2b4": ["Résultat partiel signalé : ", ["summary"]],
+  "b70d3710f9c9081b": ["Blocage signalé : ", ["summary"]],
+  "ed82de81d5577fc9": ["Échec signalé : ", ["summary"]],
+  "0139baf303c1e2b4": ["Annulation signalée : ", ["summary"]],
   "63288c286cbe98fd": [
     [
       "count",
@@ -3820,6 +3825,28 @@
             }
           ]
         ]
+      }
+    ]
+  ],
+  "f4a4ed35ab6f455d": [
+    ["finished"],
+    " exécutions terminées / ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " blocage signalé"],
+        "other": [["count"], " blocages signalés"]
+      }
+    ]
+  ],
+  "29a58922c6393fda": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " blocage signalé"],
+        "other": [["count"], " blocages signalés"]
       }
     ]
   ],

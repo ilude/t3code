@@ -8,6 +8,7 @@ import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as Predicate from "effect/Predicate";
 import {
   ProviderDriverKind,
+  RunId,
   type ChatAttachment,
   type ModelSelection,
   type OrchestrationV2ExecutionNode,
@@ -399,6 +400,7 @@ interface ActivePiTurn {
   stopTreeRefs?: PiTurnTreeRefs | null;
   /** The provider/model Pi reported on its latest assistant message. */
   reportedModel?: string;
+  taskReport?: OrchestrationV2ProviderTurn["taskReport"];
 }
 
 interface PiTurnTreeRefs {
@@ -1432,6 +1434,27 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         const completed = phase === "end";
         const isError = event["isError"] === true;
         const resultRecord = completed ? event["result"] : event["partialResult"];
+        if (toolName === "t3_role_parent" && completed && !isError) {
+          const details = recordField(resultRecord, "details");
+          const runId = recordString(details, "runId");
+          const status = recordString(details, "roleOutcome");
+          const summary = recordString(details, "summary")?.trim();
+          if (
+            recordField(details, "recorded") === true &&
+            runId &&
+            summary &&
+            (status === "completed" ||
+              status === "partial" ||
+              status === "blocked" ||
+              status === "failed" ||
+              status === "cancelled")
+          ) {
+            turn.taskReport = {
+              runId: RunId.make(runId),
+              outcome: { status, summary: summary.slice(0, 1000).trimEnd() },
+            };
+          }
+        }
         const outputText = contentText(recordField(resultRecord, "content"));
         const status = completed
           ? isError
@@ -2138,6 +2161,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             completedAt,
             ...(tokenUsage === undefined ? {} : { tokenUsage }),
             ...(turn.reportedModel === undefined ? {} : { model: turn.reportedModel }),
+            ...(turn.taskReport === undefined ? {} : { taskReport: turn.taskReport }),
           },
         });
         yield* updateProviderThread(

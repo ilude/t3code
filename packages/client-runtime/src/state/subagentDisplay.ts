@@ -1,6 +1,7 @@
 import type {
   ModelSelection,
   OrchestrationV2TurnItemStatus,
+  OrchestrationV2Subagent,
   OrchestrationV2ThreadShell,
   OrchestrationProjectShell,
   ServerProvider,
@@ -149,6 +150,25 @@ export function resolveSubagentMetadata(
       : []),
   ];
   return { modelLabel, modelSlug: slug ?? model ?? null, workspace };
+}
+
+export function formatSubagentReportedOutcome(
+  report: NonNullable<OrchestrationV2Subagent["reportedOutcome"]>,
+  resolve: M = mFallback,
+): string {
+  const { summary } = report;
+  switch (report.status) {
+    case "completed":
+      return resolve(msg`Reported complete: ${{ summary }}`);
+    case "partial":
+      return resolve(msg`Reported partial: ${{ summary }}`);
+    case "blocked":
+      return resolve(msg`Reported blocker: ${{ summary }}`);
+    case "failed":
+      return resolve(msg`Reported failure: ${{ summary }}`);
+    case "cancelled":
+      return resolve(msg`Reported cancelled: ${{ summary }}`);
+  }
 }
 
 export function subagentDetailPreview(input: {
